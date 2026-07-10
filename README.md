@@ -50,6 +50,21 @@ This keeps shipyard thin and lets it ride your agent's existing tools (`gh`,
 `git`, MCP, `/security-review`, `/code-review`), repo context, and permission
 model instead of reimplementing them.
 
+### Error reporting (optional)
+
+shipyard can report its own errors and panics to [Sentry](https://sentry.io).
+It's **errors-only** (no tracing, no profiling, no PII) and **off by default** —
+nothing is sent unless you set a DSN:
+
+```sh
+# project applifyer/shipyard
+export SENTRY_DSN="https://85dddff1a7a494446cd5788d60e9bafe@o4510266463813632.ingest.de.sentry.io/4511711418777680"
+export ENVIRONMENT=production   # optional; tags events
+```
+
+Unset `SENTRY_DSN` and reporting is a no-op. The DSN is a backend secret — keep
+it in your environment, never commit it.
+
 ### Agents
 
 Each agent has an **invocation profile** (how shipyard renders the prompt and
