@@ -60,6 +60,8 @@ otherwise it's inferred from the agent binary name.
 |---|---|---|
 | `claude` *(default)* | Claude Code | `/ship-task` slash command (runs the installed skill) |
 | `codex` | OpenAI Codex CLI | pipeline inlined in the prompt; `codex exec` when headless |
+| `lokai` | Lokai | pipeline inlined; `lokai -p` when headless |
+| `opencode` | OpenCode | pipeline inlined; `opencode run --format json --auto` when headless |
 | `generic` | any other CLI | pipeline inlined in the prompt; passed as one positional arg |
 
 Skill-aware agents (Claude Code) use the installed skill; others receive the

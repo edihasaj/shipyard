@@ -127,7 +127,7 @@ func bindShipFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVarP(&flagPrint, "print", "p", false, "headless/print mode (non-interactive)")
 	cmd.Flags().BoolVar(&flagHeadless, "headless", false, "alias for --print")
 	cmd.Flags().StringVar(&flagAgent, "agent", "", "agent binary to invoke (default: $SHIPYARD_AGENT or 'claude')")
-	cmd.Flags().StringVar(&flagAgentProfile, "agent-profile", "", "invocation profile: claude|codex|generic (default: inferred from --agent; or $SHIPYARD_AGENT_PROFILE)")
+	cmd.Flags().StringVar(&flagAgentProfile, "agent-profile", "", "invocation profile: claude|codex|lokai|opencode|generic (default: inferred from --agent; or $SHIPYARD_AGENT_PROFILE)")
 }
 
 func envOr(k, def string) string {

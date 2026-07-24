@@ -8,6 +8,9 @@ func TestProfileForInfersFromBinaryName(t *testing.T) {
 		"/usr/bin/claude": "claude",
 		"Claude.exe":      "claude",
 		"codex":           "codex",
+		"lokai":           "lokai",
+		"/repo/bin/lokai": "lokai",
+		"opencode":        "opencode",
 		"my-custom-agent": "generic",
 		"":                "generic",
 		"/opt/llm/aider":  "generic",
@@ -60,6 +63,15 @@ func TestArgvPrintModes(t *testing.T) {
 	// interactive: -- <prompt> (guards leading "---" of an inlined skill)
 	if got := codex.Argv("X", false); len(got) != 2 || got[0] != "--" || got[1] != "X" {
 		t.Errorf("codex interactive argv = %v", got)
+	}
+	lokai, _ := ProfileByName("lokai")
+	if got := lokai.Argv("X", true); len(got) != 2 || got[0] != "-p" || got[1] != "X" {
+		t.Errorf("lokai print argv = %v", got)
+	}
+	opencode, _ := ProfileByName("opencode")
+	if got := opencode.Argv("X", true); len(got) != 6 || got[0] != "run" ||
+		got[1] != "--format" || got[2] != "json" || got[3] != "--auto" || got[4] != "--" || got[5] != "X" {
+		t.Errorf("opencode print argv = %v", got)
 	}
 }
 

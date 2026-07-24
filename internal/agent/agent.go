@@ -67,6 +67,28 @@ var profiles = map[string]Profile{
 			return []string{"exec", "--sandbox", sandbox, "--", p}
 		},
 	},
+	// Lokai: Claude-compatible headless print mode with a selectable local/API
+	// backend. Keep the profile explicit so routing can distinguish Lokai from
+	// Claude Code and record the chosen backend/profile independently.
+	"lokai": {
+		Name:            "lokai",
+		SlashCommand:    false,
+		interactiveArgs: positional,
+		printArgs: func(p string) []string {
+			return []string{"-p", p}
+		},
+	},
+	// OpenCode: `run` is its bounded non-interactive surface. JSON format gives
+	// the launcher a machine-readable event stream; --auto permits the isolated
+	// worktree writes that a delivery attempt requires.
+	"opencode": {
+		Name:            "opencode",
+		SlashCommand:    false,
+		interactiveArgs: positional,
+		printArgs: func(p string) []string {
+			return []string{"run", "--format", "json", "--auto", "--", p}
+		},
+	},
 	// Fallback: pass the prompt as a single positional argument. Works for any
 	// agent CLI whose first positional arg is the instruction.
 	"generic": {
