@@ -39,7 +39,7 @@ func fakeAgent(t *testing.T, logPath string) string {
 func setupHome(t *testing.T) (string, string) {
 	t.Helper()
 	home := t.TempDir()
-	repo := t.TempDir()
+	repo := initGitRepo(t)
 	reposDir := filepath.Join(home, "repos")
 	if err := os.MkdirAll(reposDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -88,7 +88,8 @@ func TestPlainInvoke(t *testing.T) {
 	}
 	b, _ := os.ReadFile(log)
 	s := string(b)
-	if !strings.Contains(s, "CWD="+repo) {
+	physicalRepo, _ := filepath.EvalSymlinks(repo)
+	if !strings.Contains(s, "CWD="+physicalRepo) {
 		t.Errorf("agent not run in repo cwd:\n%s", s)
 	}
 	if !strings.Contains(s, "/ship-task testrepo add csv export") {
@@ -153,7 +154,8 @@ func TestWorktreeRunsAgentInGeneratedWorktree(t *testing.T) {
 	if strings.Contains(s, "CWD="+repo) {
 		t.Fatalf("agent ran in source repo, not worktree:\n%s", s)
 	}
-	if !strings.Contains(s, "CWD="+root) {
+	physicalRoot, _ := filepath.EvalSymlinks(root)
+	if !strings.Contains(s, "CWD="+physicalRoot) {
 		t.Errorf("agent cwd did not point under worktree root:\n%s", s)
 	}
 	if !strings.Contains(s, "SHIPYARD_WORKTREE_PATH=") {
@@ -194,6 +196,44 @@ func TestCodexHeadless(t *testing.T) {
 	s := readFile(t, log)
 	if !strings.Contains(s, "ARGS=exec ") {
 		t.Errorf("codex headless did not use `exec`:\n%s", s)
+	}
+}
+
+func TestWritesCanonicalExecutionResult(t *testing.T) {
+	bin := buildBinary(t)
+	home, _ := setupHome(t)
+	log := filepath.Join(t.TempDir(), "agent.log")
+	agent := fakeAgent(t, log)
+	resultPath := filepath.Join(t.TempDir(), "result.json")
+	eventsPath := filepath.Join(t.TempDir(), "events.jsonl")
+
+	if _, err := runProfile(
+		t,
+		bin,
+		home,
+		agent,
+		"codex",
+		"--trace-id", "trace_test_001",
+		"--mission-id", "mission_test_001",
+		"--attempt-id", "attempt_test_001",
+		"--result-json", resultPath,
+		"--events-jsonl", eventsPath,
+		"testrepo", "fix bug",
+	); err != nil {
+		t.Fatalf("run failed: %v", err)
+	}
+
+	result := readFile(t, resultPath)
+	if !strings.Contains(result, `"schema_version": "delivery.v1"`) ||
+		!strings.Contains(result, `"attempt_id": "attempt_test_001"`) ||
+		!strings.Contains(result, `"harness": "codex"`) ||
+		!strings.Contains(result, `"gates_reported": false`) {
+		t.Fatalf("unexpected execution result:\n%s", result)
+	}
+	events := readFile(t, eventsPath)
+	if !strings.Contains(events, `"event_type":"attempt.started"`) ||
+		!strings.Contains(events, `"event_type":"attempt.completed"`) {
+		t.Fatalf("unexpected execution events:\n%s", events)
 	}
 }
 

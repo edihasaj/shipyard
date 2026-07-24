@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/edihasaj/shipyard/internal/agent"
 	"github.com/edihasaj/shipyard/internal/config"
+	"github.com/edihasaj/shipyard/internal/delivery"
 	"github.com/spf13/cobra"
 )
 
@@ -19,6 +21,15 @@ var (
 	flagPrint        bool
 	flagAgent        string
 	flagAgentProfile string
+	flagTraceID      string
+	flagMissionID    string
+	flagWorkPackage  string
+	flagAttemptID    string
+	flagResultJSON   string
+	flagEventsJSONL  string
+	flagBackend      string
+	flagModelProfile string
+	flagFunding      string
 )
 
 func runShip(cmd *cobra.Command, args []string) error {
@@ -96,10 +107,29 @@ func runShip(cmd *cobra.Command, args []string) error {
 		prof = p
 	}
 
+	traceID, err := resolveDeliveryID(flagTraceID, "trace")
+	if err != nil {
+		return err
+	}
+	attemptID, err := resolveDeliveryID(flagAttemptID, "attempt")
+	if err != nil {
+		return err
+	}
+	missionID := flagMissionID
+	if missionID == "" {
+		missionID = "mission_standalone_" + attemptID
+	}
+	provider, err := providerIdentity(prof.Name)
+	if err != nil {
+		return err
+	}
+	paths := delivery.ResolveRunPaths(config.Home(), attemptID, flagResultJSON, flagEventsJSONL)
+
 	if worktreePath != "" {
 		notes = strings.TrimSpace(notes + " " + "SHIPYARD_WORKTREE_PATH=" + shellish(worktreePath))
 	}
 	taskArgs := strings.Join(strings.Fields(repoKey+" "+task+" "+notes), " ")
+	taskArgs = strings.TrimSpace(taskArgs + " SHIPYARD_TRACE_ID=" + traceID + " SHIPYARD_ATTEMPT_ID=" + attemptID)
 	prompt := prof.Prompt(taskArgs)
 	print := flagHeadless || flagPrint
 
@@ -113,8 +143,132 @@ func runShip(cmd *cobra.Command, args []string) error {
 
 	c := exec.Command(agentBin, cmdArgs...)
 	c.Dir = runPath
+	c.Env = append(os.Environ(),
+		"SHIPYARD_TRACE_ID="+traceID,
+		"SHIPYARD_MISSION_ID="+missionID,
+		"SHIPYARD_ATTEMPT_ID="+attemptID,
+		"SHIPYARD_RESULT_PATH="+paths.ResultPath,
+		"SHIPYARD_EVENTS_PATH="+paths.EventsPath,
+	)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
-	return c.Run()
+	baseRevision := delivery.GitRevision(runPath)
+	if baseRevision == nil {
+		return fmt.Errorf("repo does not resolve to an exact Git revision: %s", runPath)
+	}
+	startedAt := time.Now()
+	if err := delivery.AppendEvent(paths.EventsPath, delivery.ExecutionEvent{
+		SchemaVersion: delivery.SchemaVersion,
+		RecordType:    "execution_event",
+		TraceID:       traceID,
+		MissionID:     missionID,
+		AttemptID:     attemptID,
+		Sequence:      1,
+		EventType:     "attempt.started",
+		RecordedAt:    delivery.Timestamp(startedAt),
+		Provider:      provider,
+		Payload: map[string]any{
+			"cwd":        runPath,
+			"repository": repoKey,
+		},
+	}); err != nil {
+		return fmt.Errorf("write attempt start event: %w", err)
+	}
+	runErr := c.Run()
+	endedAt := time.Now()
+	status, failureClass, failureDetail, exitCode := delivery.Failure(runErr)
+	revision := delivery.GitRevision(runPath)
+	if revision == nil && runErr == nil {
+		status = "failed"
+		failure := "infrastructure"
+		detail := "agent exited successfully but the candidate Git revision could not be resolved"
+		failureClass = &failure
+		failureDetail = &detail
+		exitCode = nil
+		runErr = errors.New(detail)
+	}
+	repositoryDirty, dirtyErr := delivery.GitDirty(runPath)
+	if dirtyErr != nil && runErr == nil {
+		status = "failed"
+		failure := "infrastructure"
+		detail := "agent exited successfully but repository status could not be inspected: " + dirtyErr.Error()
+		failureClass = &failure
+		failureDetail = &detail
+		exitCode = nil
+		runErr = errors.New(detail)
+	}
+	if repositoryDirty && runErr == nil {
+		status = "failed"
+		failure := "gate"
+		detail := "agent exited successfully but left uncommitted repository changes outside the candidate revision"
+		failureClass = &failure
+		failureDetail = &detail
+		exitCode = nil
+		runErr = errors.New(detail)
+	}
+	eventType := "attempt.completed"
+	if runErr != nil {
+		eventType = "attempt.failed"
+	}
+	if err := delivery.AppendEvent(paths.EventsPath, delivery.ExecutionEvent{
+		SchemaVersion: delivery.SchemaVersion,
+		RecordType:    "execution_event",
+		TraceID:       traceID,
+		MissionID:     missionID,
+		AttemptID:     attemptID,
+		Sequence:      2,
+		EventType:     eventType,
+		RecordedAt:    delivery.Timestamp(endedAt),
+		Provider:      provider,
+		Payload: map[string]any{
+			"status":        status,
+			"exit_code":     exitCode,
+			"failure_class": failureClass,
+			"revision":      revision,
+		},
+	}); err != nil {
+		return fmt.Errorf("write attempt terminal event: %w", err)
+	}
+	var worktree *string
+	if worktreePath != "" {
+		worktree = &worktreePath
+	}
+	var workPackage *string
+	if flagWorkPackage != "" {
+		workPackage = &flagWorkPackage
+	}
+	result := delivery.ExecutionResult{
+		SchemaVersion:  delivery.SchemaVersion,
+		RecordType:     "execution_result",
+		TraceID:        traceID,
+		IdempotencyKey: "shipyard:" + attemptID,
+		MissionID:      missionID,
+		WorkPackageID:  workPackage,
+		AttemptID:      attemptID,
+		Provider:       provider,
+		Repository: delivery.RepositoryRef{
+			Repository: repoKey,
+			RemoteURL:  delivery.GitRemoteURL(runPath),
+			Worktree:   worktree,
+			Revision:   revision,
+		},
+		BaseRevision:    baseRevision,
+		RepositoryDirty: repositoryDirty,
+		Status:          status,
+		FailureClass:    failureClass,
+		FailureDetail:   failureDetail,
+		ExitCode:        exitCode,
+		StartedAt:       delivery.Timestamp(startedAt),
+		EndedAt:         delivery.Timestamp(endedAt),
+		EventsPath:      paths.EventsPath,
+		GatesReported:   false,
+		Gates:           []delivery.GateResult{},
+		Artifacts:       []string{},
+	}
+	if err := delivery.WriteResult(paths.ResultPath, result); err != nil {
+		return fmt.Errorf("write attempt result: %w", err)
+	}
+	fmt.Fprintf(os.Stderr, "▶ result: %s\n", paths.ResultPath)
+	return runErr
 }
 
 func init() {
@@ -128,6 +282,65 @@ func bindShipFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&flagHeadless, "headless", false, "alias for --print")
 	cmd.Flags().StringVar(&flagAgent, "agent", "", "agent binary to invoke (default: $SHIPYARD_AGENT or 'claude')")
 	cmd.Flags().StringVar(&flagAgentProfile, "agent-profile", "", "invocation profile: claude|codex|lokai|opencode|generic (default: inferred from --agent; or $SHIPYARD_AGENT_PROFILE)")
+	cmd.Flags().StringVar(&flagTraceID, "trace-id", "", "canonical trace ID (generated when omitted)")
+	cmd.Flags().StringVar(&flagMissionID, "mission-id", "", "canonical mission ID (standalone ID when omitted)")
+	cmd.Flags().StringVar(&flagWorkPackage, "work-package-id", "", "canonical work-package ID")
+	cmd.Flags().StringVar(&flagAttemptID, "attempt-id", "", "canonical attempt ID (generated when omitted)")
+	cmd.Flags().StringVar(&flagResultJSON, "result-json", "", "execution result path (default: config-home/runs/<attempt>/result.json)")
+	cmd.Flags().StringVar(&flagEventsJSONL, "events-jsonl", "", "execution event path (default: config-home/runs/<attempt>/events.jsonl)")
+	cmd.Flags().StringVar(&flagBackend, "provider-backend", "", "inference backend identity recorded in the result")
+	cmd.Flags().StringVar(&flagModelProfile, "provider-model-profile", "", "provider account/model profile identity")
+	cmd.Flags().StringVar(&flagFunding, "provider-funding", "", "provider funding: subscription|api_metered|local")
+}
+
+func resolveDeliveryID(value, prefix string) (string, error) {
+	if value != "" {
+		if strings.TrimSpace(value) != value || len(value) < 4 {
+			return "", fmt.Errorf("%s id must be at least four non-whitespace characters", prefix)
+		}
+		return value, nil
+	}
+	return delivery.NewID(prefix)
+}
+
+func providerIdentity(profile string) (delivery.ProviderIdentity, error) {
+	harness := map[string]string{
+		"claude":   "claude_code",
+		"codex":    "codex",
+		"lokai":    "lokai",
+		"opencode": "opencode",
+		"generic":  "generic_acp",
+	}[profile]
+	if harness == "" {
+		return delivery.ProviderIdentity{}, fmt.Errorf("unsupported provider profile: %s", profile)
+	}
+	funding := flagFunding
+	if funding == "" {
+		if profile == "lokai" {
+			funding = "local"
+		} else {
+			funding = "subscription"
+		}
+	}
+	if funding != "subscription" && funding != "api_metered" && funding != "local" {
+		return delivery.ProviderIdentity{}, fmt.Errorf("invalid provider funding: %s", funding)
+	}
+	backend := flagBackend
+	if backend == "" {
+		backend = harness
+	}
+	modelProfile := flagModelProfile
+	if modelProfile == "" {
+		modelProfile = "default"
+	}
+	return delivery.ProviderIdentity{
+		ProviderID: harness + ":headless:" + modelProfile,
+		Harness:    harness,
+		Transport:  "headless",
+		Backend:    backend,
+		Profile:    modelProfile,
+		Funding:    funding,
+	}, nil
 }
 
 func envOr(k, def string) string {

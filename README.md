@@ -160,6 +160,25 @@ For real smoke tests, set `vmlab.enabled` and one of `flow`, `command`, `web`,
 or `gui`. The skill runs the matching `vmlab` command after the normal gates and
 reports the evidence bundle/path when available.
 
+## Execution records
+
+Every launch receives canonical trace, mission, and attempt IDs. Shipyard
+passes them to the agent as `SHIPYARD_TRACE_ID`, `SHIPYARD_MISSION_ID`, and
+`SHIPYARD_ATTEMPT_ID`, then writes:
+
+- `runs/<attempt>/events.jsonl` — durable started/terminal lifecycle events.
+- `runs/<attempt>/result.json` — provider identity, exit/failure class, base
+  revision, and exact candidate revision.
+
+The runs directory lives under the resolved Shipyard config home, outside the
+repository. Override paths with `--events-jsonl` and `--result-json`; accept
+Oktapod IDs with `--trace-id`, `--mission-id`, `--work-package-id`, and
+`--attempt-id`.
+
+An agent exit is execution success only. `gates_reported` remains `false` until
+native gate evidence is supplied through the structured contract; Shipyard
+never infers proof from friendly terminal prose.
+
 ## Commands
 
 | Command | What |
