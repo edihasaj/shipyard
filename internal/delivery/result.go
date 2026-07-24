@@ -34,6 +34,27 @@ type RepositoryRef struct {
 	Revision   *string `json:"revision"`
 }
 
+type Target struct {
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Environment string `json:"environment"`
+}
+
+type Actor struct {
+	ActorID string `json:"actor_id"`
+	Role    string `json:"role"`
+}
+
+type Provenance struct {
+	Source    string `json:"source"`
+	SourceRef string `json:"source_ref"`
+}
+
+type PolicyDecision struct {
+	DecisionID *string `json:"decision_id"`
+	Outcome    string  `json:"outcome"`
+}
+
 type GateResult struct {
 	Name       string `json:"name"`
 	Status     string `json:"status"`
@@ -65,16 +86,26 @@ type ExecutionResult struct {
 }
 
 type ExecutionEvent struct {
-	SchemaVersion string           `json:"schema_version"`
-	RecordType    string           `json:"record_type"`
-	TraceID       string           `json:"trace_id"`
-	MissionID     string           `json:"mission_id"`
-	AttemptID     string           `json:"attempt_id"`
-	Sequence      int              `json:"sequence"`
-	EventType     string           `json:"event_type"`
-	RecordedAt    string           `json:"recorded_at"`
-	Provider      ProviderIdentity `json:"provider"`
-	Payload       map[string]any   `json:"payload"`
+	SchemaVersion   string           `json:"schema_version"`
+	RecordType      string           `json:"record_type"`
+	RecordID        string           `json:"record_id"`
+	RecordedAt      string           `json:"recorded_at"`
+	TraceID         string           `json:"trace_id"`
+	IdempotencyKey  string           `json:"idempotency_key"`
+	TenantID        string           `json:"tenant_id"`
+	MissionID       string           `json:"mission_id"`
+	WorkPackageID   *string          `json:"work_package_id"`
+	AttemptID       string           `json:"attempt_id"`
+	Repository      RepositoryRef    `json:"repository"`
+	Target          Target           `json:"target"`
+	Actor           Actor            `json:"actor"`
+	Provenance      Provenance       `json:"provenance"`
+	Policy          PolicyDecision   `json:"policy"`
+	Sequence        int              `json:"sequence"`
+	EventType       string           `json:"event_type"`
+	Provider        ProviderIdentity `json:"provider"`
+	ProviderEventID *string          `json:"provider_event_id"`
+	Payload         map[string]any   `json:"payload"`
 }
 
 type RunPaths struct {

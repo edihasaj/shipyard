@@ -232,7 +232,10 @@ func TestWritesCanonicalExecutionResult(t *testing.T) {
 	}
 	events := readFile(t, eventsPath)
 	if !strings.Contains(events, `"event_type":"attempt.started"`) ||
-		!strings.Contains(events, `"event_type":"attempt.completed"`) {
+		!strings.Contains(events, `"event_type":"attempt.completed"`) ||
+		!strings.Contains(events, `"idempotency_key":"shipyard:attempt_test_001:event:1"`) ||
+		!strings.Contains(events, `"tenant_id":"local"`) ||
+		!strings.Contains(events, `"actor":{"actor_id":"shipyard","role":"system"}`) {
 		t.Fatalf("unexpected execution events:\n%s", events)
 	}
 }

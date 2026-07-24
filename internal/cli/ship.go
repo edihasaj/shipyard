@@ -155,17 +155,43 @@ func runShip(cmd *cobra.Command, args []string) error {
 	if baseRevision == nil {
 		return fmt.Errorf("repo does not resolve to an exact Git revision: %s", runPath)
 	}
+	var worktree *string
+	if worktreePath != "" {
+		worktree = &worktreePath
+	}
+	var workPackage *string
+	if flagWorkPackage != "" {
+		workPackage = &flagWorkPackage
+	}
+	remoteURL := delivery.GitRemoteURL(runPath)
+	eventTarget := delivery.Target{Kind: "cli", Name: repoKey, Environment: "shipyard"}
+	eventActor := delivery.Actor{ActorID: "shipyard", Role: "system"}
+	eventPolicy := delivery.PolicyDecision{Outcome: "not_applicable"}
 	startedAt := time.Now()
 	if err := delivery.AppendEvent(paths.EventsPath, delivery.ExecutionEvent{
-		SchemaVersion: delivery.SchemaVersion,
-		RecordType:    "execution_event",
-		TraceID:       traceID,
-		MissionID:     missionID,
-		AttemptID:     attemptID,
-		Sequence:      1,
-		EventType:     "attempt.started",
-		RecordedAt:    delivery.Timestamp(startedAt),
-		Provider:      provider,
+		SchemaVersion:  delivery.SchemaVersion,
+		RecordType:     "execution_event",
+		RecordID:       "shipyard:" + attemptID + ":event:1",
+		RecordedAt:     delivery.Timestamp(startedAt),
+		TraceID:        traceID,
+		IdempotencyKey: "shipyard:" + attemptID + ":event:1",
+		TenantID:       "local",
+		MissionID:      missionID,
+		WorkPackageID:  workPackage,
+		AttemptID:      attemptID,
+		Repository: delivery.RepositoryRef{
+			Repository: repoKey,
+			RemoteURL:  remoteURL,
+			Worktree:   worktree,
+			Revision:   baseRevision,
+		},
+		Target:     eventTarget,
+		Actor:      eventActor,
+		Provenance: delivery.Provenance{Source: "shipyard", SourceRef: attemptID},
+		Policy:     eventPolicy,
+		Sequence:   1,
+		EventType:  "attempt.started",
+		Provider:   provider,
 		Payload: map[string]any{
 			"cwd":        runPath,
 			"repository": repoKey,
@@ -210,15 +236,29 @@ func runShip(cmd *cobra.Command, args []string) error {
 		eventType = "attempt.failed"
 	}
 	if err := delivery.AppendEvent(paths.EventsPath, delivery.ExecutionEvent{
-		SchemaVersion: delivery.SchemaVersion,
-		RecordType:    "execution_event",
-		TraceID:       traceID,
-		MissionID:     missionID,
-		AttemptID:     attemptID,
-		Sequence:      2,
-		EventType:     eventType,
-		RecordedAt:    delivery.Timestamp(endedAt),
-		Provider:      provider,
+		SchemaVersion:  delivery.SchemaVersion,
+		RecordType:     "execution_event",
+		RecordID:       "shipyard:" + attemptID + ":event:2",
+		RecordedAt:     delivery.Timestamp(endedAt),
+		TraceID:        traceID,
+		IdempotencyKey: "shipyard:" + attemptID + ":event:2",
+		TenantID:       "local",
+		MissionID:      missionID,
+		WorkPackageID:  workPackage,
+		AttemptID:      attemptID,
+		Repository: delivery.RepositoryRef{
+			Repository: repoKey,
+			RemoteURL:  remoteURL,
+			Worktree:   worktree,
+			Revision:   revision,
+		},
+		Target:     eventTarget,
+		Actor:      eventActor,
+		Provenance: delivery.Provenance{Source: "shipyard", SourceRef: attemptID},
+		Policy:     eventPolicy,
+		Sequence:   2,
+		EventType:  eventType,
+		Provider:   provider,
 		Payload: map[string]any{
 			"status":        status,
 			"exit_code":     exitCode,
@@ -227,14 +267,6 @@ func runShip(cmd *cobra.Command, args []string) error {
 		},
 	}); err != nil {
 		return fmt.Errorf("write attempt terminal event: %w", err)
-	}
-	var worktree *string
-	if worktreePath != "" {
-		worktree = &worktreePath
-	}
-	var workPackage *string
-	if flagWorkPackage != "" {
-		workPackage = &flagWorkPackage
 	}
 	result := delivery.ExecutionResult{
 		SchemaVersion:  delivery.SchemaVersion,
@@ -247,7 +279,7 @@ func runShip(cmd *cobra.Command, args []string) error {
 		Provider:       provider,
 		Repository: delivery.RepositoryRef{
 			Repository: repoKey,
-			RemoteURL:  delivery.GitRemoteURL(runPath),
+			RemoteURL:  remoteURL,
 			Worktree:   worktree,
 			Revision:   revision,
 		},

@@ -166,7 +166,8 @@ Every launch receives canonical trace, mission, and attempt IDs. Shipyard
 passes them to the agent as `SHIPYARD_TRACE_ID`, `SHIPYARD_MISSION_ID`, and
 `SHIPYARD_ATTEMPT_ID`, then writes:
 
-- `runs/<attempt>/events.jsonl` — durable started/terminal lifecycle events.
+- `runs/<attempt>/events.jsonl` — durable canonical started/terminal lifecycle
+  events with repository, target, actor, provenance, and policy context.
 - `runs/<attempt>/result.json` — provider identity, exit/failure class, base
   revision, and exact candidate revision.
 
