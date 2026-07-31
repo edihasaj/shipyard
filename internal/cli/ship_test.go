@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/edihasaj/shipyard/internal/config"
 )
 
 // buildBinary compiles shipyard once into a temp dir and returns its path.
@@ -163,6 +165,36 @@ func TestWorktreeRunsAgentInGeneratedWorktree(t *testing.T) {
 	}
 }
 
+func TestRemoteWorktreeUsesAdvertisedCommitWithoutUpdatingTrackingRef(t *testing.T) {
+	repo := initGitRepo(t)
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	runGitForTest(t, t.TempDir(), "init", "--bare", bare)
+	runGitForTest(t, repo, "remote", "add", "origin", bare)
+	runGitForTest(t, repo, "push", "-u", "origin", "main")
+	old := strings.TrimSpace(gitOutputForTest(t, repo, "rev-parse", "HEAD"))
+	if err := os.WriteFile(filepath.Join(repo, "next.txt"), []byte("next\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGitForTest(t, repo, "add", "next.txt")
+	runGitForTest(t, repo, "-c", "user.name=Shipyard Test", "-c", "user.email=shipyard@example.com", "commit", "-m", "next")
+	want := strings.TrimSpace(gitOutputForTest(t, repo, "rev-parse", "HEAD"))
+	runGitForTest(t, repo, "push", "origin", "main")
+	runGitForTest(t, repo, "update-ref", "refs/remotes/origin/main", old)
+
+	cfg := &config.Config{Key: "testrepo", Path: repo, BaseBranch: "main"}
+	cfg.Worktree.Root = filepath.Join(t.TempDir(), "worktrees")
+	path, err := createWorktree(cfg, "testrepo", "remote-head")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(gitOutputForTest(t, path, "rev-parse", "HEAD")); got != want {
+		t.Fatalf("worktree HEAD = %s, want remote %s", got, want)
+	}
+	if got := strings.TrimSpace(gitOutputForTest(t, repo, "rev-parse", "origin/main")); got != old {
+		t.Fatalf("origin/main changed to %s, want untouched %s", got, old)
+	}
+}
+
 // Non-claude agents have no ship-task skill, so the generic profile must inline
 // the whole pipeline (SKILL.md) plus the task inputs into the prompt.
 func TestGenericProfileInlinesSkill(t *testing.T) {
@@ -268,6 +300,16 @@ func runGitForTest(t *testing.T, dir string, args ...string) {
 	if err != nil {
 		t.Fatalf("git %s failed: %v\n%s", strings.Join(args, " "), err, out)
 	}
+}
+
+func gitOutputForTest(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s failed: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return string(out)
 }
 
 func TestUnknownRepoFails(t *testing.T) {

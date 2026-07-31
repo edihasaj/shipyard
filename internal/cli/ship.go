@@ -396,13 +396,20 @@ func createWorktree(cfg *config.Config, repoKey, task string) (string, error) {
 		base = "main"
 	}
 	repoPath := cfg.ResolvedPath()
+	ref := base
 	if hasRemote(repoPath) {
-		if err := runGit(repoPath, "fetch", "--prune"); err != nil {
+		remoteCommit, err := remoteBranchCommit(repoPath, base)
+		if err != nil {
 			return "", err
 		}
-	}
-	ref := base
-	if gitSucceeds(repoPath, "rev-parse", "--verify", "--quiet", "origin/"+base) {
+		// Fetch the advertised commit without writing FETCH_HEAD or any shared
+		// remote-tracking ref. This avoids racing IDE/background fetches in large
+		// repositories while still anchoring the worktree to current remote state.
+		if err := runGit(repoPath, "fetch", "--no-tags", "--no-write-fetch-head", "origin", remoteCommit); err != nil {
+			return "", err
+		}
+		ref = remoteCommit
+	} else if gitSucceeds(repoPath, "rev-parse", "--verify", "--quiet", "origin/"+base) {
 		ref = "origin/" + base
 	}
 	root := cfg.WorktreeRoot()
@@ -415,6 +422,24 @@ func createWorktree(cfg *config.Config, repoKey, task string) (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+var gitObjectID = regexp.MustCompile(`^[0-9a-fA-F]{40,64}$`)
+
+func remoteBranchCommit(repoPath, branch string) (string, error) {
+	if !gitSucceeds(repoPath, "check-ref-format", "--branch", branch) {
+		return "", fmt.Errorf("invalid base branch: %s", branch)
+	}
+	c := exec.Command("git", "-C", repoPath, "ls-remote", "--exit-code", "origin", "refs/heads/"+branch)
+	out, err := c.Output()
+	if err != nil {
+		return "", fmt.Errorf("git ls-remote origin %s: %w", branch, err)
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) < 2 || !gitObjectID.MatchString(fields[0]) {
+		return "", fmt.Errorf("git ls-remote origin %s returned no valid commit", branch)
+	}
+	return fields[0], nil
 }
 
 func runGit(repoPath string, args ...string) error {
