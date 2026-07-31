@@ -313,7 +313,7 @@ func bindShipFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVarP(&flagPrint, "print", "p", false, "headless/print mode (non-interactive)")
 	cmd.Flags().BoolVar(&flagHeadless, "headless", false, "alias for --print")
 	cmd.Flags().StringVar(&flagAgent, "agent", "", "agent binary to invoke (default: $SHIPYARD_AGENT or 'claude')")
-	cmd.Flags().StringVar(&flagAgentProfile, "agent-profile", "", "invocation profile: claude|codex|lokai|opencode|generic (default: inferred from --agent; or $SHIPYARD_AGENT_PROFILE)")
+	cmd.Flags().StringVar(&flagAgentProfile, "agent-profile", "", "invocation profile: claude|codex|copilot|lokai|opencode|generic (default: inferred from --agent; or $SHIPYARD_AGENT_PROFILE)")
 	cmd.Flags().StringVar(&flagTraceID, "trace-id", "", "canonical trace ID (generated when omitted)")
 	cmd.Flags().StringVar(&flagMissionID, "mission-id", "", "canonical mission ID (standalone ID when omitted)")
 	cmd.Flags().StringVar(&flagWorkPackage, "work-package-id", "", "canonical work-package ID")
@@ -339,6 +339,7 @@ func providerIdentity(profile string) (delivery.ProviderIdentity, error) {
 	harness := map[string]string{
 		"claude":   "claude_code",
 		"codex":    "codex",
+		"copilot":  "github_copilot_cli",
 		"lokai":    "lokai",
 		"opencode": "opencode",
 		"generic":  "generic_acp",

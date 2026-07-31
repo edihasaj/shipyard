@@ -4,16 +4,18 @@ import "testing"
 
 func TestProfileForInfersFromBinaryName(t *testing.T) {
 	cases := map[string]string{
-		"claude":          "claude",
-		"/usr/bin/claude": "claude",
-		"Claude.exe":      "claude",
-		"codex":           "codex",
-		"lokai":           "lokai",
-		"/repo/bin/lokai": "lokai",
-		"opencode":        "opencode",
-		"my-custom-agent": "generic",
-		"":                "generic",
-		"/opt/llm/aider":  "generic",
+		"claude":           "claude",
+		"/usr/bin/claude":  "claude",
+		"Claude.exe":       "claude",
+		"codex":            "codex",
+		"lokai":            "lokai",
+		"/repo/bin/lokai":  "lokai",
+		"opencode":         "opencode",
+		"copilot":          "copilot",
+		"/opt/bin/copilot": "copilot",
+		"my-custom-agent":  "generic",
+		"":                 "generic",
+		"/opt/llm/aider":   "generic",
 	}
 	for in, want := range cases {
 		if got := ProfileFor(in).Name; got != want {
@@ -73,6 +75,12 @@ func TestArgvPrintModes(t *testing.T) {
 		got[1] != "--format" || got[2] != "json" || got[3] != "--auto" || got[4] != "--" || got[5] != "X" {
 		t.Errorf("opencode print argv = %v", got)
 	}
+	copilot, _ := ProfileByName("copilot")
+	if got := copilot.Argv("X", true); len(got) != 10 || got[0] != "-p" ||
+		got[1] != "X" || got[2] != "--allow-all" || got[7] != "long_context" ||
+		got[8] != "--reasoning-effort" || got[9] != "high" {
+		t.Errorf("copilot print argv = %v", got)
+	}
 }
 
 func TestHeadlessOverridesViaEnv(t *testing.T) {
@@ -85,5 +93,12 @@ func TestHeadlessOverridesViaEnv(t *testing.T) {
 	codex, _ := ProfileByName("codex")
 	if got := codex.Argv("X", true); got[2] != "danger-full-access" {
 		t.Errorf("codex sandbox override = %v", got)
+	}
+	t.Setenv("SHIPYARD_COPILOT_CONTEXT", "default")
+	t.Setenv("SHIPYARD_COPILOT_REASONING_EFFORT", "xhigh")
+	copilot, _ := ProfileByName("copilot")
+	got := copilot.Argv("X", true)
+	if got[7] != "default" || got[9] != "xhigh" {
+		t.Errorf("copilot env overrides = %v", got)
 	}
 }

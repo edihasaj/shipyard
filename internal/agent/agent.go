@@ -89,6 +89,28 @@ var profiles = map[string]Profile{
 			return []string{"run", "--format", "json", "--auto", "--", p}
 		},
 	},
+	// GitHub Copilot CLI: non-interactive prompt mode with MCP tools available
+	// from ~/.copilot/mcp-config.json. Shipyard tasks are already scoped to one
+	// managed checkout, so allow the agent to edit, run gates, and use configured
+	// MCP servers without an interactive permission prompt.
+	"copilot": {
+		Name:            "copilot",
+		SlashCommand:    false,
+		interactiveArgs: func(p string) []string { return []string{"-i", p} },
+		printArgs: func(p string) []string {
+			context := envOr("SHIPYARD_COPILOT_CONTEXT", "long_context")
+			effort := envOr("SHIPYARD_COPILOT_REASONING_EFFORT", "high")
+			return []string{
+				"-p", p,
+				"--allow-all",
+				"--no-ask-user",
+				"--no-color",
+				"--silent",
+				"--context", context,
+				"--reasoning-effort", effort,
+			}
+		},
+	},
 	// Fallback: pass the prompt as a single positional argument. Works for any
 	// agent CLI whose first positional arg is the instruction.
 	"generic": {

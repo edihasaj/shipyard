@@ -60,6 +60,7 @@ otherwise it's inferred from the agent binary name.
 |---|---|---|
 | `claude` *(default)* | Claude Code | `/ship-task` slash command (runs the installed skill) |
 | `codex` | OpenAI Codex CLI | pipeline inlined in the prompt; `codex exec` when headless |
+| `copilot` | GitHub Copilot CLI | pipeline inlined; headless prompt mode with configured MCP servers |
 | `lokai` | Lokai | pipeline inlined; `lokai -p` when headless |
 | `opencode` | OpenCode | pipeline inlined; `opencode run --format json --auto` when headless |
 | `generic` | any other CLI | pipeline inlined in the prompt; passed as one positional arg |
@@ -68,6 +69,11 @@ Skill-aware agents (Claude Code) use the installed skill; others receive the
 full pipeline inlined in the prompt, so they don't need a separate install
 step. Add an agent by adding a profile in `internal/agent` — no launch-path
 changes.
+
+Copilot uses MCP servers from `~/.copilot/mcp-config.json`, which makes it a
+good fit for Jira-backed enterprise profiles. Headless runs default to the long
+context window and high reasoning effort. Override those with
+`SHIPYARD_COPILOT_CONTEXT` and `SHIPYARD_COPILOT_REASONING_EFFORT`.
 
 ## Configure a repo
 
