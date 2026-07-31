@@ -27,6 +27,7 @@ var (
 	flagAttemptID    string
 	flagResultJSON   string
 	flagEventsJSONL  string
+	flagEvidenceJSON string
 	flagBackend      string
 	flagModelProfile string
 	flagFunding      string
@@ -125,7 +126,7 @@ func runShip(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	paths := delivery.ResolveRunPaths(config.Home(), attemptID, flagResultJSON, flagEventsJSONL)
+	paths := delivery.ResolveRunPaths(config.Home(), attemptID, flagResultJSON, flagEventsJSONL, flagEvidenceJSON)
 
 	if worktreePath != "" {
 		notes = strings.TrimSpace(notes + " " + "SHIPYARD_WORKTREE_PATH=" + shellish(worktreePath))
@@ -350,6 +351,7 @@ func bindShipFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&flagAttemptID, "attempt-id", "", "canonical attempt ID (generated when omitted)")
 	cmd.Flags().StringVar(&flagResultJSON, "result-json", "", "execution result path (default: config-home/runs/<attempt>/result.json)")
 	cmd.Flags().StringVar(&flagEventsJSONL, "events-jsonl", "", "execution event path (default: config-home/runs/<attempt>/events.jsonl)")
+	cmd.Flags().StringVar(&flagEvidenceJSON, "evidence-json", "", "agent evidence contract path (default: config-home/runs/<attempt>/agent-evidence.json)")
 	cmd.Flags().StringVar(&flagBackend, "provider-backend", "", "inference backend identity recorded in the result")
 	cmd.Flags().StringVar(&flagModelProfile, "provider-model-profile", "", "provider account/model profile identity")
 	cmd.Flags().StringVar(&flagFunding, "provider-funding", "", "provider funding: subscription|api_metered|local")

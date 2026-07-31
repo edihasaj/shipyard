@@ -12,7 +12,7 @@ import (
 
 func TestWritesDurableEventAndAtomicResult(t *testing.T) {
 	root := t.TempDir()
-	paths := ResolveRunPaths(root, "attempt_1", "", "")
+	paths := ResolveRunPaths(root, "attempt_1", "", "", "")
 	provider := ProviderIdentity{
 		ProviderID: "codex:headless:default",
 		Harness:    "codex",
@@ -104,8 +104,9 @@ func TestResolveRunPathsHonorsOverrides(t *testing.T) {
 	root := t.TempDir()
 	result := filepath.Join(root, "custom-result.json")
 	events := filepath.Join(root, "custom-events.jsonl")
-	paths := ResolveRunPaths(root, "attempt_1", result, events)
-	if paths.ResultPath != result || paths.EventsPath != events {
+	evidence := filepath.Join(root, "custom-evidence.json")
+	paths := ResolveRunPaths(root, "attempt_1", result, events, evidence)
+	if paths.ResultPath != result || paths.EventsPath != events || paths.EvidencePath != evidence {
 		t.Fatalf("paths = %#v", paths)
 	}
 }

@@ -127,7 +127,7 @@ func NewID(prefix string) (string, error) {
 	return prefix + "_" + hex.EncodeToString(raw[:]), nil
 }
 
-func ResolveRunPaths(home, attemptID, resultOverride, eventsOverride string) RunPaths {
+func ResolveRunPaths(home, attemptID, resultOverride, eventsOverride, evidenceOverride string) RunPaths {
 	dir := filepath.Join(home, "runs", attemptID)
 	resultPath := resultOverride
 	if resultPath == "" {
@@ -137,11 +137,15 @@ func ResolveRunPaths(home, attemptID, resultOverride, eventsOverride string) Run
 	if eventsPath == "" {
 		eventsPath = filepath.Join(dir, "events.jsonl")
 	}
+	evidencePath := evidenceOverride
+	if evidencePath == "" {
+		evidencePath = filepath.Join(dir, "agent-evidence.json")
+	}
 	return RunPaths{
 		Dir:          dir,
 		ResultPath:   resultPath,
 		EventsPath:   eventsPath,
-		EvidencePath: filepath.Join(dir, "agent-evidence.json"),
+		EvidencePath: evidencePath,
 	}
 }
 
