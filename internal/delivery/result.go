@@ -56,9 +56,13 @@ type PolicyDecision struct {
 }
 
 type GateResult struct {
-	Name       string `json:"name"`
-	Status     string `json:"status"`
-	EvidenceID string `json:"evidence_id"`
+	Name       string   `json:"name"`
+	Status     string   `json:"status"`
+	EvidenceID string   `json:"evidence_id"`
+	Kind       string   `json:"kind,omitempty"`
+	EndToEnd   bool     `json:"end_to_end,omitempty"`
+	Command    string   `json:"command,omitempty"`
+	Assertions []string `json:"assertions,omitempty"`
 }
 
 type ExecutionResult struct {
@@ -109,9 +113,10 @@ type ExecutionEvent struct {
 }
 
 type RunPaths struct {
-	Dir        string
-	ResultPath string
-	EventsPath string
+	Dir          string
+	ResultPath   string
+	EventsPath   string
+	EvidencePath string
 }
 
 func NewID(prefix string) (string, error) {
@@ -132,7 +137,12 @@ func ResolveRunPaths(home, attemptID, resultOverride, eventsOverride string) Run
 	if eventsPath == "" {
 		eventsPath = filepath.Join(dir, "events.jsonl")
 	}
-	return RunPaths{Dir: dir, ResultPath: resultPath, EventsPath: eventsPath}
+	return RunPaths{
+		Dir:          dir,
+		ResultPath:   resultPath,
+		EventsPath:   eventsPath,
+		EvidencePath: filepath.Join(dir, "agent-evidence.json"),
+	}
 }
 
 func AppendEvent(path string, event ExecutionEvent) error {

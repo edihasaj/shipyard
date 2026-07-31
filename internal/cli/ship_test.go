@@ -272,6 +272,45 @@ func TestWritesCanonicalExecutionResult(t *testing.T) {
 	}
 }
 
+func TestRequiredEndToEndEvidenceFlowsIntoCanonicalResult(t *testing.T) {
+	bin := buildBinary(t)
+	home, _ := setupHome(t)
+	agent := filepath.Join(t.TempDir(), "evidence-agent")
+	script := `#!/usr/bin/env bash
+set -euo pipefail
+artifact="$(dirname "$SHIPYARD_EVIDENCE_PATH")/proof.png"
+printf proof > "$artifact"
+revision="$(git rev-parse HEAD)"
+printf '{"schema_version":"shipyard.agent-evidence.v1","revision":"%s","gates":[{"name":"live","status":"passed","evidence_id":"proof.png","kind":"browser","end_to_end":true,"command":"smoke","assertions":["result visible"]}],"artifacts":["%s"]}\n' "$revision" "$artifact" > "$SHIPYARD_EVIDENCE_PATH"
+`
+	if err := os.WriteFile(agent, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	resultPath := filepath.Join(t.TempDir(), "result.json")
+	if out, err := runProfile(t, bin, home, agent, "codex", "--require-gates", "--require-e2e-evidence", "--result-json", resultPath, "testrepo", "prove it"); err != nil {
+		t.Fatalf("run failed: %v\n%s", err, out)
+	}
+	result := readFile(t, resultPath)
+	if !strings.Contains(result, `"gates_reported": true`) || !strings.Contains(result, `"end_to_end": true`) || !strings.Contains(result, `proof.png`) {
+		t.Fatalf("evidence missing from result:\n%s", result)
+	}
+}
+
+func TestRequiredEvidenceFailsWhenAgentWritesNoContract(t *testing.T) {
+	bin := buildBinary(t)
+	home, _ := setupHome(t)
+	agent := fakeAgent(t, filepath.Join(t.TempDir(), "agent.log"))
+	resultPath := filepath.Join(t.TempDir(), "result.json")
+	out, err := runProfile(t, bin, home, agent, "codex", "--require-e2e-evidence", "--result-json", resultPath, "testrepo", "prove it")
+	if err == nil {
+		t.Fatalf("expected missing evidence failure:\n%s", out)
+	}
+	result := readFile(t, resultPath)
+	if !strings.Contains(result, `"failure_class": "gate"`) || !strings.Contains(result, "required agent evidence contract was not written") {
+		t.Fatalf("unexpected result:\n%s", result)
+	}
+}
+
 func readFile(t *testing.T, p string) string {
 	t.Helper()
 	b, err := os.ReadFile(p)

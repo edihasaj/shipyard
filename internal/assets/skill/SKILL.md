@@ -210,6 +210,36 @@ to create one instead.
 ## Step 10 — Done gate + handoff
 
 Self-check: does the diff satisfy the acceptance criteria? Anything unverified?
+Before the final response, if `SHIPYARD_EVIDENCE_PATH` is present, write an
+exact-revision machine contract there after every gate and live check has
+finished. Use this shape:
+
+```json
+{
+  "schema_version": "shipyard.agent-evidence.v1",
+  "revision": "<full git rev-parse HEAD>",
+  "gates": [
+    {
+      "name": "unit",
+      "status": "passed",
+      "evidence_id": "unit.log",
+      "kind": "unit",
+      "end_to_end": false,
+      "command": "the exact command",
+      "assertions": ["what the result proved"]
+    }
+  ],
+  "artifacts": ["/absolute/path/to/unit.log"]
+}
+```
+
+Allowed statuses: `passed`, `failed`, `skipped`. Record real commands and
+assertions, never infer success from prose. Every artifact must exist when the
+contract is written. When `SHIPYARD_REQUIRE_E2E=true`, include at least one
+passing gate with `end_to_end: true` plus a PNG, JPEG, or WebP screenshot that
+shows the exercised result. A missing or invalid contract makes the delivery
+attempt fail even when the agent process exits zero.
+
 Then act on `push`:
 - `push: manual` (enterprise) → **do NOT push or open a PR.** Output: branch
   name, one-paragraph summary, gate results, security/review summary, PR-body

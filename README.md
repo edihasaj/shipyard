@@ -182,9 +182,13 @@ repository. Override paths with `--events-jsonl` and `--result-json`; accept
 Oktapod IDs with `--trace-id`, `--mission-id`, `--work-package-id`, and
 `--attempt-id`.
 
-An agent exit is execution success only. `gates_reported` remains `false` until
-native gate evidence is supplied through the structured contract; Shipyard
-never infers proof from friendly terminal prose.
+An agent exit is execution success only. Agents write the exact-revision
+`shipyard.agent-evidence.v1` contract at `$SHIPYARD_EVIDENCE_PATH`; Shipyard
+validates its gate states and existing artifact paths before copying them into
+the canonical result. `--require-gates` fails closed when the contract is
+missing or invalid. `--require-e2e-evidence` additionally requires a passing
+end-to-end gate and screenshot. Shipyard never infers proof from friendly
+terminal prose.
 
 ## Commands
 

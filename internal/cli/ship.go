@@ -30,6 +30,8 @@ var (
 	flagBackend      string
 	flagModelProfile string
 	flagFunding      string
+	flagRequireGates bool
+	flagRequireE2E   bool
 )
 
 func runShip(cmd *cobra.Command, args []string) error {
@@ -129,7 +131,13 @@ func runShip(cmd *cobra.Command, args []string) error {
 		notes = strings.TrimSpace(notes + " " + "SHIPYARD_WORKTREE_PATH=" + shellish(worktreePath))
 	}
 	taskArgs := strings.Join(strings.Fields(repoKey+" "+task+" "+notes), " ")
-	taskArgs = strings.TrimSpace(taskArgs + " SHIPYARD_TRACE_ID=" + traceID + " SHIPYARD_ATTEMPT_ID=" + attemptID)
+	taskArgs = strings.TrimSpace(taskArgs + " SHIPYARD_TRACE_ID=" + traceID + " SHIPYARD_ATTEMPT_ID=" + attemptID + " SHIPYARD_EVIDENCE_PATH=" + shellish(paths.EvidencePath))
+	if flagRequireGates || flagRequireE2E {
+		taskArgs += " SHIPYARD_REQUIRE_GATES=true"
+	}
+	if flagRequireE2E {
+		taskArgs += " SHIPYARD_REQUIRE_E2E=true"
+	}
 	prompt := prof.Prompt(taskArgs)
 	print := flagHeadless || flagPrint
 
@@ -149,6 +157,7 @@ func runShip(cmd *cobra.Command, args []string) error {
 		"SHIPYARD_ATTEMPT_ID="+attemptID,
 		"SHIPYARD_RESULT_PATH="+paths.ResultPath,
 		"SHIPYARD_EVENTS_PATH="+paths.EventsPath,
+		"SHIPYARD_EVIDENCE_PATH="+paths.EvidencePath,
 	)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	baseRevision := delivery.GitRevision(runPath)
@@ -231,6 +240,20 @@ func runShip(cmd *cobra.Command, args []string) error {
 		exitCode = nil
 		runErr = errors.New(detail)
 	}
+	agentEvidence, evidenceErr := delivery.LoadAgentEvidence(paths.EvidencePath, revision, delivery.EvidenceRequirements{
+		Required:        flagRequireGates || flagRequireE2E,
+		RequireEndToEnd: flagRequireE2E,
+		RequireImage:    flagRequireE2E,
+	})
+	if evidenceErr != nil && runErr == nil {
+		status = "failed"
+		failure := "gate"
+		detail := evidenceErr.Error()
+		failureClass = &failure
+		failureDetail = &detail
+		exitCode = nil
+		runErr = errors.New(detail)
+	}
 	eventType := "attempt.completed"
 	if runErr != nil {
 		eventType = "attempt.failed"
@@ -268,6 +291,13 @@ func runShip(cmd *cobra.Command, args []string) error {
 	}); err != nil {
 		return fmt.Errorf("write attempt terminal event: %w", err)
 	}
+	gatesReported := agentEvidence != nil
+	gates := []delivery.GateResult{}
+	artifacts := []string{}
+	if agentEvidence != nil {
+		gates = agentEvidence.Gates
+		artifacts = agentEvidence.Artifacts
+	}
 	result := delivery.ExecutionResult{
 		SchemaVersion:  delivery.SchemaVersion,
 		RecordType:     "execution_result",
@@ -292,9 +322,9 @@ func runShip(cmd *cobra.Command, args []string) error {
 		StartedAt:       delivery.Timestamp(startedAt),
 		EndedAt:         delivery.Timestamp(endedAt),
 		EventsPath:      paths.EventsPath,
-		GatesReported:   false,
-		Gates:           []delivery.GateResult{},
-		Artifacts:       []string{},
+		GatesReported:   gatesReported,
+		Gates:           gates,
+		Artifacts:       artifacts,
 	}
 	if err := delivery.WriteResult(paths.ResultPath, result); err != nil {
 		return fmt.Errorf("write attempt result: %w", err)
@@ -323,6 +353,8 @@ func bindShipFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&flagBackend, "provider-backend", "", "inference backend identity recorded in the result")
 	cmd.Flags().StringVar(&flagModelProfile, "provider-model-profile", "", "provider account/model profile identity")
 	cmd.Flags().StringVar(&flagFunding, "provider-funding", "", "provider funding: subscription|api_metered|local")
+	cmd.Flags().BoolVar(&flagRequireGates, "require-gates", false, "fail unless the agent writes a valid exact-revision gate evidence contract")
+	cmd.Flags().BoolVar(&flagRequireE2E, "require-e2e-evidence", false, "fail unless the evidence contract includes a passing end-to-end gate and screenshot")
 }
 
 func resolveDeliveryID(value, prefix string) (string, error) {
